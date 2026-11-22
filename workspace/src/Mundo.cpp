@@ -10,6 +10,7 @@
 #include <math.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
 //////////////////////////////////////////////////////////////////////
@@ -97,6 +98,17 @@ void CMundo::OnDraw()
 }
 void CMundo::OnTimer(int value)
 {
+
+ dat_->esfera = esfera;
+ dat_->raqueta1 = jugador1;
+
+if (dat_->accion == 1)
+    OnKeyboardDown('w', 0, 0);
+else if (dat_->accion == -1)
+    OnKeyboardDown('s', 0, 0);
+else
+    jugador1.velocidad.y = 0;
+    
  jugador1.Mueve(0.025f);
  jugador2.Mueve(0.025f);
  esfera.Mueve(0.025f);
@@ -174,8 +186,36 @@ void CMundo::Init()
  jugador2.g=0;
  jugador2.x1=6;jugador2.y1=-1;
  jugador2.x2=6;jugador2.y2=1;
+ 
  //abrir la tuberia en modo escritura
  fd_fifo=open("FIFO",O_WRONLY);
  if (fd_fifo<0)
   perror("No puede abrirse el FIFO");
+  
+  //practica 3, abre MEMORIA para traspasar la informacion de un programa a otro
+  int fd_mem = open("MEMORIA", O_RDWR | O_CREAT | O_TRUNC, 0666);
+	if (fd_mem == -1)
+	{
+		perror("Error al crear el fichero de memoria compartida");
+		exit(1);
+	}
+
+	if (ftruncate(fd_mem, sizeof(DatosMemCompartida)) == -1)
+	{
+		perror("Error en ftruncate");
+		close(fd_mem);
+		exit(1);
+	}
+
+	dat_ = (DatosMemCompartida*)mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd_mem, 0);
+	if (dat_ == MAP_FAILED)
+	{
+		perror("Error en mmap");
+		close(fd_mem);
+		exit(1);
+	}
+
+	close(fd_mem);
+	dat_->accion = 0;
 }
+

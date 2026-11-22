@@ -7,6 +7,7 @@
 
 #include <vector>
 #include "Plano.h"
+#include "DatosMemCompartida.h"
 
 #if _MSC_VER > 1000
 #pragma once
@@ -28,7 +29,9 @@ public:
 	void OnDraw();	
 	
 	int fd_fifo;
-
+        DatosMemCompartida* dat_;
+        
+        
 	Esfera esfera;
 	std::vector<Plano> paredes;
 	Plano fondo_izq;
