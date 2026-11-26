@@ -7,7 +7,7 @@
 
 #include <vector>
 #include "Plano.h"
-#include "DatosMemCompartida.h"
+#include <pthread.h>
 
 #if _MSC_VER > 1000
 #pragma once
@@ -26,11 +26,13 @@ public:
 	void InitGL();	
 	void OnKeyboardDown(unsigned char key, int x, int y);
 	void OnTimer(int value);
-	void OnDraw();	
+	void OnDraw();
+	void RecibeComandosJugador();
 	
 	int fd_fifo;
-        DatosMemCompartida* dat_;
-        
+        int fd_coords;  
+	int fd_teclas; 
+	pthread_t thid1;
         
 	Esfera esfera;
 	std::vector<Plano> paredes;

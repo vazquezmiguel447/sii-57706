@@ -2,7 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 #include <fstream>
-#include "Mundo.h"
+#include "MundoCliente.h"
 #include "glut.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -22,7 +22,9 @@ CMundo::CMundo()
 }
 CMundo::~CMundo()
 {
- close(fd_fifo);
+    close(fd_coords);
+    close(fd_teclas);
+    unlink("FIFO_TECLAS");
 }
 void CMundo::InitGL()
 {
@@ -98,68 +100,43 @@ void CMundo::OnDraw()
 }
 void CMundo::OnTimer(int value)
 {
+    // 1. Leer coordenadas y puntos enviados por el servidor
+    char cad[200];
+    if (read(fd_coords, cad, sizeof(cad)) > 0)
+    {
+        sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+               &esfera.centro.x, &esfera.centro.y,
+               &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2,
+               &jugador2.x1, &jugador2.y1, &jugador2.x2, &jugador2.y2,
+               &puntos1, &puntos2);
+    }
 
- dat_->esfera = esfera;
- dat_->raqueta1 = jugador1;
+    // 2. Pasar la posición actualizada al bot mediante memoria compartida
+    dat_->esfera = esfera;
+    dat_->raqueta1 = jugador1;
 
-if (dat_->accion == 1)
-    OnKeyboardDown('w', 0, 0);
-else if (dat_->accion == -1)
-    OnKeyboardDown('s', 0, 0);
-else
-    jugador1.velocidad.y = 0;
-    
- jugador1.Mueve(0.025f);
- jugador2.Mueve(0.025f);
- esfera.Mueve(0.025f);
- int i;
- for(i=0;i<paredes.size();i++)
- {
- paredes[i].Rebota(esfera);
- paredes[i].Rebota(jugador1);
- paredes[i].Rebota(jugador2);
- }
- jugador1.Rebota(esfera);
- jugador2.Rebota(esfera);
- if(fondo_izq.Rebota(esfera))
- {
- esfera.centro.x=0;
- esfera.centro.y=rand()/(float)RAND_MAX;
- esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
- esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
- puntos2++;
- char cad[100];
- sprintf(cad,"Jugador 2 marca 1 punto, lleva un total de %d puntos\n",puntos2);
- write(fd_fifo,cad,strlen(cad)+1);
- }
- if(fondo_dcho.Rebota(esfera))
- {
- esfera.centro.x=0;
- esfera.centro.y=rand()/(float)RAND_MAX;
- esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
- esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
- puntos1++;
- char cad[100];
- sprintf(cad,"Jugador 1 marca 1 punto, lleva un total de %d puntos\n",puntos1);
- write(fd_fifo,cad,strlen(cad)+1);
- }
-  if(puntos1==3 || puntos2==3)
- {
- close(fd_fifo);
- exit(0);
- }
+    // 3. Si el bot decide moverse, enviar la tecla correspondiente al servidor
+    if (dat_->accion == 1)
+        OnKeyboardDown('w', 0, 0);
+    else if (dat_->accion == -1)
+        OnKeyboardDown('s', 0, 0);
+    else
+        OnKeyboardDown('0', 0, 0); // Para frenar la raqueta 1 en el servidor
+
+    // 4. Cerrar si termina la partida
+    if (puntos1 == 3 || puntos2 == 3)
+    {
+        close(fd_coords);
+        close(fd_teclas);
+        unlink("FIFO_TECLAS");
+        exit(0);
+    }
 }
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
- switch(key)
- {
-// case 'a':jugador1.velocidad.x=-1;break;
-// case 'd':jugador1.velocidad.x=1;break;
- case 's':jugador1.velocidad.y=-4;break;
- case 'w':jugador1.velocidad.y=4;break;
- case 'l':jugador2.velocidad.y=-4;break;
- case 'o':jugador2.velocidad.y=4;break;
- }
+    char cad[10];
+    sprintf(cad, "%c", key);
+    write(fd_teclas, cad, strlen(cad) + 1);
 }
 void CMundo::Init()
 {
@@ -187,10 +164,6 @@ void CMundo::Init()
  jugador2.x1=6;jugador2.y1=-1;
  jugador2.x2=6;jugador2.y2=1;
  
- //abrir la tuberia en modo escritura
- fd_fifo=open("FIFO",O_WRONLY);
- if (fd_fifo<0)
-  perror("No puede abrirse el FIFO");
   
   //practica 3, abre MEMORIA para traspasar la informacion de un programa a otro
   int fd_mem = open("MEMORIA", O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -217,5 +190,16 @@ void CMundo::Init()
 
 	close(fd_mem);
 	dat_->accion = 0;
+
+// 1. Abrir la tubería de coordenadas creada por el servidor (en modo lectura)
+fd_coords = open("FIFO_COORDS", O_RDONLY);
+if (fd_coords < 0)
+    perror("No puede abrirse FIFO_COORDS");
+
+// 2. Crear y abrir la tubería de teclas (en modo escritura)
+mkfifo("FIFO_TECLAS", 0666);
+fd_teclas = open("FIFO_TECLAS", O_WRONLY);
+if (fd_teclas < 0)
+    perror("No puede abrirse FIFO_TECLAS");
 }
 
